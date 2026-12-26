@@ -56,8 +56,9 @@ findings = extract_findings(report)
 counts = severity_counts(findings)
 
 st.subheader("Scan overview")
-cols = st.columns(5)
-for col, label in zip(cols, ("Total findings", "Critical", "High", "Warning", "Medium")):
+metric_labels = ("Total findings", "Critical", "High", "Warning", "Medium", "Low", "Info")
+cols = st.columns(len(metric_labels))
+for col, label in zip(cols, metric_labels):
     value = len(findings) if label == "Total findings" else counts.get(label, 0)
     col.metric(label, value)
 
@@ -66,8 +67,11 @@ if not findings:
 else:
     st.subheader("Findings")
     filter_col, search_col = st.columns([1, 2])
+    available_severities = list(SEVERITY_ORDER) + sorted(
+        {item["severity"] for item in findings} - set(SEVERITY_ORDER)
+    )
     selected = filter_col.multiselect(
-        "Severity", options=list(SEVERITY_ORDER), default=list(SEVERITY_ORDER)
+        "Severity", options=available_severities, default=available_severities
     )
     query = search_col.text_input("Search findings", placeholder="Search title, description, or location")
 
