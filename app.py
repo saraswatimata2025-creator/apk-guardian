@@ -56,7 +56,7 @@ findings = extract_findings(report)
 counts = severity_counts(findings)
 
 st.subheader("Scan overview")
-metric_labels = ("Total findings", "Critical", "High", "Warning", "Medium", "Low", "Info")
+metric_labels = ("Total findings", "Critical", "High", "Warning", "Medium", "Low", "Info", "Secure")
 cols = st.columns(len(metric_labels))
 for col, label in zip(cols, metric_labels):
     value = len(findings) if label == "Total findings" else counts.get(label, 0)
