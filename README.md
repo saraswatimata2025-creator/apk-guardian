@@ -1,51 +1,46 @@
- APK Guardian
+# APK Guardian
 
-An open-source Android APK security report analyzer that helps developers understand MobSF scan findings with simple explanations and remediation guidance.
+An open-source Android APK security report analyzer that helps developers understand MobSF scan findings through a clean, filterable interface.
 
-Features
+## Features
 
-- Upload MobSF JSON security reports.
-- Identify common security findings.
-- Organize findings by severity.
-- Display vulnerability descriptions.
-- Export downloadable HTML reports.
-- Process reports locally.
+- Upload MobSF JSON reports (up to 20 MB).
+- Extract nested findings from common MobSF JSON structures.
+- Normalize severity labels and show a scan overview.
+- Filter findings by severity and search title, description, and location.
+- Export filtered findings as CSV or HTML.
+- View the original JSON for verification.
+- Run automated unit tests with GitHub Actions.
 
-Technology Stack
+## What it does — and does not do
 
-- Python
-- Streamlit
-- JSON
-- MobSF
+APK Guardian analyzes an **existing MobSF JSON report**. It does not upload or execute APKs, run MobSF scans, or perform dynamic testing. A missing or unrecognized finding is not proof that an app is secure. Validate important results against the original MobSF report and conduct authorized security testing.
 
-Installation
+## Run locally
 
+```bash
 git clone https://github.com/saraswatimata2025-creator/apk-guardian.git
 cd apk-guardian
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
 streamlit run app.py
+```
 
-Roadmap
+## Run tests
 
-- [ ] Improve MobSF JSON compatibility.
-- [ ] Add Hindi and English explanations.
-- [ ] Add severity-based filtering.
-- [ ] Add report comparison.
-- [ ] Add automated tests.
-- [ ] Improve documentation.
+```bash
+python -m unittest discover -s tests -v
+```
 
-Security and Privacy
+## Privacy
 
-Only analyze APKs you own or are authorized to assess. Never publish passwords, API keys, tokens, or private reports.
+The app parses uploaded JSON in its Streamlit session and does not intentionally persist reports. If hosted, review the provider's data-retention and access policies before uploading confidential reports. Never commit APKs, private scan reports, credentials, or API tokens.
 
-Contributing
+## Contributing
 
-Bug reports, suggestions, and pull requests are welcome.
+Bug reports, improvements, and pull requests are welcome. Include a small sanitized JSON fixture and a regression test when fixing parser behavior.
 
-Disclaimer
+## License
 
-APK Guardian is an educational security report analysis tool. It does not replace professional security testing or guarantee that an application is secure.
-
-License
-
-MIT License
+MIT
