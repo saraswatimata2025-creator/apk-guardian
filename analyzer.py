@@ -52,7 +52,7 @@ def _mobsf_section_findings(report: dict[str, Any]) -> list[dict[str, str]]:
     if isinstance(manifest, list):
         manifest_items = manifest
     elif isinstance(manifest, dict):
-        manifest_items = manifest.get("manifest_findings", manifest.get("manifest_anal", []))
+        manifest_items = manifest.get("manifest_findings", manifest.get("manifest_anal", manifest.get("findings", [])))
     else:
         manifest_items = []
     if isinstance(manifest_items, list):
