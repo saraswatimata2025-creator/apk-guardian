@@ -1,0 +1,20 @@
+{
+  "manifest_analysis": {
+    "findings": [
+      {
+        "title": "Example: Cleartext traffic configuration",
+        "severity": "warning",
+        "description": "Example-only finding. Review the network security configuration and confirm whether cleartext traffic is required."
+      }
+    ]
+  },
+  "code_analysis": {
+    "findings": [
+      {
+        "title": "Example: Debug logging",
+        "severity": "info",
+        "description": "Example-only finding. Check whether sensitive information could be written to logs."
+      }
+    ]
+  }
+}
