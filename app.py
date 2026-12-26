@@ -1,155 +1,133 @@
-import json
+"""APK Guardian — offline MobSF report viewer."""
+from __future__ import annotations
+
+import csv
 import html
+import io
+import json
+from datetime import datetime, timezone
+
 import streamlit as st
 
-st.set_page_config(
-page_title="APK Guardian",
-layout="wide"
-)
+from analyzer import SEVERITY_ORDER, extract_findings, severity_counts
 
-st.title("APK Guardian")
-st.subheader("Android APK Security Report Analyzer")
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
-st.write(
-"Upload a MobSF JSON report to understand "
-"Android application security findings."
-)
-
-st.warning(
-"This tool analyzes existing reports. "
-"It does not guarantee that an APK is secure."
-)
-
-def find_findings(data, path=""):
-findings = []
-
-if isinstance(data, dict):
-    keys = {str(k).lower(): k for k in data}
-
-    title_key = next(
-        (keys[k] for k in ("title", "name", "issue", "finding") if k in keys),
-        None
-    )
-
-    severity_key = next(
-        (keys[k] for k in ("severity", "level", "risk") if k in keys),
-        None
-    )
-
-    description_key = next(
-        (keys[k] for k in ("description", "details", "summary", "message") if k in keys),
-        None
-    )
-
-    if title_key and (severity_key or description_key):
-        findings.append({
-            "title": str(data[title_key]),
-            "severity": str(
-                data.get(severity_key, "Info")
-                if severity_key else "Info"
-            ),
-            "description": str(
-                data.get(description_key, "No description available.")
-                if description_key else "No description available."
-            ),
-            "location": path or "Report"
-        })
-
-    for key, value in data.items():
-        findings.extend(
-            find_findings(
-                value,
-                f"{path}.{key}" if path else str(key)
-            )
-        )
-
-elif isinstance(data, list):
-    for index, item in enumerate(data):
-        findings.extend(
-            find_findings(item, f"{path}[{index}]")
-        )
-
-return findings
-
-uploaded_file = st.file_uploader(
-"Upload MobSF JSON Report",
-type=["json"]
-)
-
-if uploaded_file:
-try:
-report = json.load(uploaded_file)
-findings = find_findings(report)
-
-    if findings:
-        st.success(
-            f"Found {len(findings)} recognized findings."
-        )
-
-        for item in findings:
-            with st.expander(
-                f'{item["severity"].upper()} - {item["title"]}'
-            ):
-                st.write(item["description"])
-                st.caption(
-                    f'Location: {item["location"]}'
-                )
-
-        rows = ""
-
-        for item in findings:
-            rows += (
-                "<tr>"
-                f"<td>{html.escape(item['severity'])}</td>"
-                f"<td>{html.escape(item['title'])}</td>"
-                f"<td>{html.escape(item['description'])}</td>"
-                "</tr>"
-            )
-
-        html_report = f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <title>APK Guardian Report</title>
-        </head>
-        <body>
-            <h1>APK Guardian Security Report</h1>
-            <table border="1" cellpadding="8">
-                <tr>
-                    <th>Severity</th>
-                    <th>Finding</th>
-                    <th>Description</th>
-                </tr>
-                {rows}
-            </table>
-        </body>
-        </html>
-        """
-
-        st.download_button(
-            "Download HTML Report",
-            data=html_report,
-            file_name="apk-guardian-report.html",
-            mime="text/html"
-        )
-
-    else:
-        st.info(
-            "No recognized findings found. "
-            "This does not mean the APK is secure."
-        )
-
-    with st.expander("View Original JSON"):
-        st.json(report)
-
-except json.JSONDecodeError:
-    st.error("Invalid JSON file. Please upload a valid MobSF report.")
-
-except Exception as error:
-    st.error(f"An unexpected error occurred: {error}")
-
-else:
+st.set_page_config(page_title="APK Guardian", page_icon="🛡️", layout="wide")
+st.title("🛡️ APK Guardian")
+st.caption("Android APK Security Report Analyzer · MobSF JSON")
 st.info(
-"Upload a MobSF JSON report to get started."
+    "APK Guardian reads an existing MobSF JSON report. It does not execute, "
+    "install, modify, or dynamically test an APK, and it cannot guarantee security."
+)
+
+uploaded = st.file_uploader(
+    "Upload a MobSF JSON report",
+    type=["json"],
+    help="Maximum file size: 20 MB",
+)
+
+if uploaded is None:
+    st.markdown("### Get started")
+    st.write("Export a JSON report from MobSF, then upload it here for a clearer, filterable summary.")
+    st.markdown(
+        "- Findings grouped by severity\n"
+        "- Search and severity filters\n"
+        "- CSV and HTML exports\n"
+        "- Processing stays in this Streamlit session"
+    )
+    st.stop()
+
+if uploaded.size > MAX_UPLOAD_BYTES:
+    st.error("This report is larger than the 20 MB upload limit.")
+    st.stop()
+
+try:
+    report = json.loads(uploaded.getvalue().decode("utf-8-sig"))
+except (UnicodeDecodeError, json.JSONDecodeError):
+    st.error("The uploaded file is not valid UTF-8 JSON. Export the report again from MobSF and retry.")
+    st.stop()
+
+if not isinstance(report, (dict, list)):
+    st.error("The JSON root must be an object or array.")
+    st.stop()
+
+findings = extract_findings(report)
+counts = severity_counts(findings)
+
+st.subheader("Scan overview")
+cols = st.columns(5)
+for col, label in zip(cols, ("Total findings", "Critical", "High", "Warning", "Medium")):
+    value = len(findings) if label == "Total findings" else counts.get(label, 0)
+    col.metric(label, value)
+
+if not findings:
+    st.warning("No finding records were recognized in this JSON structure. This does not mean the APK is secure.")
+else:
+    st.subheader("Findings")
+    filter_col, search_col = st.columns([1, 2])
+    selected = filter_col.multiselect(
+        "Severity", options=list(SEVERITY_ORDER), default=list(SEVERITY_ORDER)
+    )
+    query = search_col.text_input("Search findings", placeholder="Search title, description, or location")
+
+    filtered = [
+        item for item in findings
+        if item["severity"] in selected
+        and query.casefold() in " ".join(item.values()).casefold()
+    ]
+    st.caption(f"Showing {len(filtered)} of {len(findings)} recognized findings")
+
+    for item in filtered:
+        with st.expander(f'{item["severity"].upper()} · {item["title"]}'):
+            st.write(item["description"])
+            st.caption(f'Location: {item["location"]}')
+
+    csv_buffer = io.StringIO()
+    writer = csv.DictWriter(
+        csv_buffer, fieldnames=["severity", "title", "description", "location"]
+    )
+    writer.writeheader()
+    writer.writerows(filtered)
+    st.download_button(
+        "Download filtered findings (CSV)",
+        data=csv_buffer.getvalue(),
+        file_name="apk-guardian-findings.csv",
+        mime="text/csv",
+    )
+
+    rows = "".join(
+        "<tr>"
+        f"<td>{html.escape(item['severity'])}</td>"
+        f"<td>{html.escape(item['title'])}</td>"
+        f"<td>{html.escape(item['description'])}</td>"
+        f"<td>{html.escape(item['location'])}</td>"
+        "</tr>"
+        for item in filtered
+    )
+    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    html_report = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>APK Guardian Report</title>
+<style>body{{font:15px system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#20242a}}
+table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ddd;padding:.65rem;text-align:left;vertical-align:top}}
+th{{background:#f2f4f7}}td{{overflow-wrap:anywhere}}.note{{color:#555}}</style></head>
+<body><h1>APK Guardian Security Report</h1><p class="note">Generated {html.escape(generated)} · {len(filtered)} findings shown</p>
+<p class="note">This report summarizes recognized records from a MobSF JSON export; it is not a complete security assessment.</p>
+<table><thead><tr><th>Severity</th><th>Finding</th><th>Description</th><th>Location</th></tr></thead>
+<tbody>{rows}</tbody></table></body></html>"""
+    st.download_button(
+        "Download HTML report",
+        data=html_report,
+        file_name="apk-guardian-report.html",
+        mime="text/html",
+    )
+
+with st.expander("View original JSON"):
+    st.json(report)
+
+st.divider()
+st.caption(
+    "Privacy: report parsing happens in the running app session. Do not upload "
+    "reports containing secrets to an untrusted hosting service."
 )
