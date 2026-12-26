@@ -167,7 +167,12 @@ def extract_findings(report: Any, *, max_nodes: int = 200_000, max_depth: int = 
                         seen.add(identity)
                         findings.append(finding)
 
-            children = list(node.items())
+            children = [
+                (key, value) for key, value in node.items()
+                if not (path == "" and key in {
+                    "manifest_analysis", "code_analysis", "network_security", "certificate_analysis"
+                })
+            ]
             remaining = max_nodes - visited - len(stack)
             for key, value in reversed(children[:max(0, remaining)]):
                 child_path = f"{path}.{key}" if path else str(key)
